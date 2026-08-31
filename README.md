@@ -168,3 +168,12 @@ Des suggestions? Des bugs? Créez une [issue GitHub](https://github.com/Richerra
 ---
 
 **Fait avec ❤️ — 2026**
+
+
+## Soutenez le projet
+
+<p align="center">
+  <a href="https://www.buymeacoffee.com/richerrailk" target="_blank" rel="noopener noreferrer">
+    <img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me A Coffee">
+  </a>
+</p>

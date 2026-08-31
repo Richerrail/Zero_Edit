@@ -1,0 +1,1329 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ZeroEdit - Éditeur d'images</title>
+  <link rel="icon" href="ZeroEdit.png" type="image/x-icon">
+  <script src="https://unpkg.com/gifuct-js@2.1.2/dist/gifuct-js.min.js"></script>
+  <style> 
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: system-ui, sans-serif; background: #1e1e1e; color: #ddd; min-height: 100vh; display: flex; flex-direction: column; }
+    header { background: #252526; padding: 12px 20px; display: flex; gap: 12px; align-items: center; border-bottom: 1px solid #3c3c3c; flex-wrap: wrap; }
+    h1 { font-size: 1.2rem; font-weight: 600; }
+    .toolbar { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+    .btn { background: #3c3c3c; border: none; color: #ddd; padding: 8px 14px; border-radius: 4px; cursor: pointer; font-size: 0.85rem; transition: background 0.15s; }
+    .btn:hover { background: #4a4a4a; }
+    .btn.active { background: #0e639c; }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn-primary { background: #0e639c; }
+    .btn-primary:hover { background: #1177bb; }
+    .divider { width: 1px; background: #3c3c3c; margin: 0 8px; }
+    .main { flex: 1; display: flex; overflow: hidden; }
+    .sidebar { width: 300px; background: #252526; border-right: 1px solid #3c3c3c; padding: 16px; overflow-y: auto; display: none; }
+    .sidebar.open { display: block; }
+    .panel { margin-bottom: 24px; }
+    .panel h3 { font-size: 0.8rem; text-transform: uppercase; color: #888; margin-bottom: 12px; letter-spacing: 0.5px; }
+    .panel h4 { font-size: 0.75rem; color: #aaa; margin: 12px 0 8px; }
+    .input-group { display: flex; gap: 8px; margin-bottom: 10px; align-items: center; }
+    .input-group label { width: 70px; font-size: 0.85rem; color: #aaa; flex-shrink: 0; }
+    .input-group input[type="number"] { flex: 1; background: #3c3c3c; border: 1px solid #4a4a4a; color: #ddd; padding: 6px 10px; border-radius: 3px; font-size: 0.85rem; }
+    .input-group input[type="text"] { flex: 1; background: #3c3c3c; border: 1px solid #4a4a4a; color: #ddd; padding: 6px 10px; border-radius: 3px; font-size: 0.85rem; }
+    .input-group input[type="color"] { width: 36px; height: 32px; border: none; border-radius: 3px; cursor: pointer; background: none; }
+    .input-group select { flex: 1; background: #3c3c3c; border: 1px solid #4a4a4a; color: #ddd; padding: 6px 10px; border-radius: 3px; font-size: 0.85rem; }
+    .input-group input[type="checkbox"] { width: 16px; height: 16px; accent-color: #0e639c; cursor: pointer; }
+    .input-group textarea { flex: 1; background: #3c3c3c; border: 1px solid #4a4a4a; color: #ddd; padding: 8px 10px; border-radius: 3px; font-size: 0.85rem; resize: vertical; font-family: inherit; }
+    .input-group input[type="range"] { flex: 1; }
+    .input-group .range-value { min-width: 40px; text-align: right; font-size: 0.8rem; color: #aaa; }
+    .color-presets { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+    .color-preset { width: 24px; height: 24px; border-radius: 3px; cursor: pointer; border: 2px solid transparent; transition: transform 0.1s; }
+    .color-preset:hover { transform: scale(1.1); }
+    .color-preset.active { border-color: #fff; }
+    .canvas-container { flex: 1; display: flex; justify-content: center; align-items: center; background: #181818; position: relative; overflow: auto; }
+    .canvas-wrapper { position: relative; transform-origin: 0 0; }
+    canvas { display: block; cursor: crosshair; touch-action: none; max-width: 100%; max-height: 100%; }
+    .selection-box { position: absolute; border: 1px dashed #0e639c; background: rgba(14, 99, 156, 0.15); pointer-events: none; display: none; }
+    .selection-handle { position: absolute; width: 10px; height: 10px; background: #0e639c; border: 1px solid #fff; border-radius: 2px; pointer-events: none; display: none; }
+    .text-input-overlay { position: absolute; background: #3c3c3c; border: 1px solid #0e639c; color: #ddd; padding: 8px 12px; border-radius: 4px; font-size: 0.9rem; min-width: 200px; display: none; z-index: 10; }
+    .text-input-overlay input { width: 100%; background: transparent; border: none; color: #ddd; font-size: 0.9rem; outline: none; }
+    .statusbar { background: #252526; padding: 6px 20px; border-top: 1px solid #3c3c3c; font-size: 0.75rem; color: #888; display: flex; gap: 20px; flex-wrap: wrap; }
+    .modal { position: fixed; inset: 0; background: rgba(0,0,0,0.7); display: none; align-items: center; justify-content: center; z-index: 100; }
+    .modal.open { display: flex; }
+    .modal-content { background: #252526; border: 1px solid #3c3c3c; border-radius: 6px; padding: 24px; min-width: 320px; max-width: 480px; width: 90%; }
+    .modal-content h3 { margin-bottom: 16px; }
+    .modal-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px; }
+    .provider-badge { display: inline-block; padding: 2px 8px; border-radius: 3px; font-size: 0.7rem; font-weight: 600; text-transform: uppercase; margin-left: 6px; }
+    .provider-badge.free { background: #2d5a27; color: #89d185; }
+    .provider-badge.paid { background: #5a3a27; color: #d1a585; }
+    .provider-badge.beta { background: #3a3a5a; color: #8585d1; }
+    .api-key-status { font-size: 0.75rem; margin-top: 4px; min-height: 1.2em; }
+    .api-key-status.ok { color: #89d185; }
+    .api-key-status.error { color: #f48771; }
+    .api-key-status.warn { color: #d1a585; }
+    .api-key-status.info { color: #8585d1; }
+    .tab-bar { display: flex; gap: 2px; margin-bottom: 12px; border-bottom: 1px solid #3c3c3c; }
+    .tab { padding: 6px 12px; font-size: 0.8rem; cursor: pointer; border-bottom: 2px solid transparent; color: #888; }
+    .tab:hover { color: #ddd; }
+    .tab.active { color: #ddd; border-bottom-color: #0e639c; }
+    .tab-content { display: none; }
+    .tab-content.active { display: block; }
+    .help-text { font-size: 0.72rem; color: #777; line-height: 1.4; margin: -4px 0 10px 78px; }
+    @media (max-width: 768px) {
+      .sidebar { position: fixed; top: 0; right: 0; bottom: 0; z-index: 50; width: 85vw; max-width: 340px; box-shadow: -4px 0 20px rgba(0,0,0,0.5); }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <img src="ZeroEdit.png" alt="ZeroEdit" style="height: 24px; margin-right: 12px;">
+    <div class="toolbar">
+      <button class="btn" id="btnOpen" title="Ouvrir une image (Ctrl+O)">📁 Ouvrir</button>
+      <button class="btn" id="btnSave" title="Exporter (Ctrl+S)" disabled>💾 Exporter</button>
+      <div class="divider"></div>
+      <button class="btn" id="toolSelect" data-tool="select" title="Sélection (V)">⬜ Sélection</button>
+      <button class="btn" id="toolCrop" data-tool="crop" title="Recadrer (C)">✂️ Recadrer</button>
+      <button class="btn" id="toolResize" data-tool="resize" title="Redimensionner (R)">📐 Redimensionner</button>
+      <button class="btn" id="toolText" data-tool="text" title="Texte (T)">📝 Texte</button>
+      <div class="divider"></div>
+      <button class="btn" id="btnUndo" title="Annuler (Ctrl+Z)" disabled>↩️ Annuler</button>
+      <button class="btn" id="btnRedo" title="Rétablir (Ctrl+Y)" disabled>↪️ Rétablir</button>
+      <button class="btn" id="btnReset" title="Réinitialiser le canvas">🗑️ Reset</button>
+      <div class="divider"></div>
+      <button class="btn" id="btnSidebar" title="Panneau latéral">⚙️ Options</button>
+      <button class="btn btn-primary" id="btnGenerate" title="Générer une image (G)">🎨 Générer</button>
+    </div>
+  </header>
+
+  <div class="main">
+    <aside class="sidebar" id="sidebar">
+      <div class="panel" id="panelOptions">
+        <h3>⚙️ Options</h3>
+
+        <div class="tab-bar">
+          <div class="tab active" data-tab="provider">Fournisseur</div>
+          <div class="tab" data-tab="mcp">MCP</div>
+        </div>
+
+        <div class="tab-content active" id="tab-provider">
+          <div class="input-group">
+            <label>Fournisseur</label>
+            <select id="aiProvider">
+              <option value="pollinations" selected>Pollinations.ai</option>
+            </select>
+          </div>
+
+          <div id="providerInfo" style="margin-bottom:12px;padding:8px;background:#1e1e1e;border-radius:4px;font-size:0.75rem;color:#aaa;line-height:1.5;">
+            <strong style="color:#89d185;">✓ Gratuit — Aucune clé requise</strong><br>
+            Génération d'images via URL. Limité à ~1 req/15s. Watermark possible.
+          </div>
+
+          <div id="apiKeyGroup" style="display:none;">
+            <div class="input-group">
+              <label>Clé API</label>
+              <input type="text" id="apiKey" placeholder="sk-... ou pk-..." autocomplete="off">
+            </div>
+            <div class="help-text" id="apiKeyHelp">Entrez votre clé API pour débloquer les limites.</div>
+            <div class="api-key-status" id="apiKeyStatus"></div>
+          </div>
+
+          <button class="btn" id="saveProviderConfig" style="width:100%;">💾 Enregistrer</button>
+        </div>
+
+        <div class="tab-content" id="tab-mcp">
+          <div class="input-group" style="align-items:flex-start;">
+            <label>URL MCP</label>
+            <input type="text" id="mcpUrl" placeholder="http://localhost:3000/mcp">
+          </div>
+          <button class="btn" id="saveMcpUrl" style="width:100%;">💾 Enregistrer</button>
+          <div id="mcpStatus" style="margin-top:8px;font-size:0.75rem;min-height:1em;"></div>
+        </div>
+      </div>
+
+      <div class="panel" id="panelResize">
+        <h3>Redimensionner</h3>
+        <div class="input-group">
+          <label>Largeur</label>
+          <input type="number" id="resizeWidth" min="1" max="10000" placeholder="Largeur">
+        </div>
+        <div class="input-group">
+          <label>Hauteur</label>
+          <input type="number" id="resizeHeight" min="1" max="10000" placeholder="Hauteur">
+        </div>
+        <div class="input-group">
+          <label>Ratio</label>
+          <input type="checkbox" id="resizeLockRatio" checked>
+        </div>
+        <button class="btn" id="applyResize" style="width:100%;">Appliquer</button>
+      </div>
+
+      <div class="panel" id="panelCrop">
+        <h3>Recadrage</h3>
+        <div class="input-group">
+          <label>X</label>
+          <input type="number" id="cropX" min="0" placeholder="X">
+        </div>
+        <div class="input-group">
+          <label>Y</label>
+          <input type="number" id="cropY" min="0" placeholder="Y">
+        </div>
+        <div class="input-group">
+          <label>Largeur</label>
+          <input type="number" id="cropW" min="1" placeholder="Larg.">
+        </div>
+        <div class="input-group">
+          <label>Hauteur</label>
+          <input type="number" id="cropH" min="1" placeholder="Haut.">
+        </div>
+        <button class="btn" id="applyCrop" style="width:100%;">Appliquer</button>
+      </div>
+
+      <div class="panel" id="panelText">
+        <h3>Texte</h3>
+        <div class="input-group">
+          <label>Contenu</label>
+          <input type="text" id="textContent" placeholder="Votre texte...">
+        </div>
+        <div class="input-group">
+          <label>Police</label>
+          <select id="textFont">
+            <option value="system-ui">Système</option>
+            <option value="Arial">Arial</option>
+            <option value="Helvetica">Helvetica</option>
+            <option value="Georgia">Georgia</option>
+            <option value="Times New Roman">Times New Roman</option>
+            <option value="Courier New">Courier New</option>
+            <option value="Verdana">Verdana</option>
+            <option value="Impact">Impact</option>
+          </select>
+        </div>
+        <div class="input-group">
+          <label>Taille</label>
+          <input type="number" id="textSize" min="8" max="200" value="24">
+        </div>
+        <div class="input-group">
+          <label>Couleur</label>
+          <input type="color" id="textColor" value="#ffffff">
+        </div>
+        <div class="color-presets" id="textColorPresets"></div>
+        <div class="input-group">
+          <label>Align.</label>
+          <select id="textAlign">
+            <option value="left">Gauche</option>
+            <option value="center">Centre</option>
+            <option value="right">Droite</option>
+          </select>
+        </div>
+        <div class="input-group">
+          <label>Style</label>
+          <select id="textStyle">
+            <option value="normal">Normal</option>
+            <option value="bold">Gras</option>
+            <option value="italic">Italique</option>
+            <option value="bold italic">Gras + Italique</option>
+          </select>
+        </div>
+        <button class="btn" id="applyText" style="width:100%;">Ajouter</button>
+      </div>
+    </aside>
+
+    <div class="canvas-container" id="canvasContainer">
+      <div class="canvas-wrapper" id="canvasWrapper">
+        <canvas id="canvas"></canvas>
+        <div class="selection-box" id="selectionBox"></div>
+        <div class="selection-handle" id="handleTL"></div>
+        <div class="selection-handle" id="handleTR"></div>
+        <div class="selection-handle" id="handleBL"></div>
+        <div class="selection-handle" id="handleBR"></div>
+      </div>
+      <div class="text-input-overlay" id="textInputOverlay">
+        <input type="text" id="textInputField" placeholder="Tapez votre texte...">
+      </div>
+    </div>
+  </div>
+
+  <div class="statusbar">
+    <span id="statusInfo">Aucune image chargée</span>
+    <span id="statusZoom">Zoom: 100%</span>
+    <span id="statusCursor">X: 0, Y: 0</span>
+  </div>
+
+  <div class="modal" id="exportModal">
+    <div class="modal-content">
+      <h3>Exporter l'image</h3>
+      <div class="input-group">
+        <label>Format</label>
+        <select id="exportFormat">
+          <option value="png">PNG</option>
+          <option value="jpeg">JPEG</option>
+          <option value="webp">WebP</option>
+        </select>
+      </div>
+      <div class="input-group" id="exportQualityGroup">
+        <label>Qualité</label>
+        <input type="range" id="exportQuality" min="0.1" max="1" step="0.05" value="0.9">
+        <span class="range-value" id="exportQualityValue">90%</span>
+      </div>
+      <div class="input-group">
+        <label>Nom</label>
+        <input type="text" id="exportName" value="zeroedit-export">
+      </div>
+      <div class="modal-actions">
+        <button class="btn" id="cancelExport">Annuler</button>
+        <button class="btn" id="confirmExport">Exporter</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="generateModal">
+    <div class="modal-content">
+      <h3>🎨 Générer une image</h3>
+      <div class="input-group" style="align-items:flex-start;">
+        <label>Prompt</label>
+        <textarea id="generatePrompt" rows="4" placeholder="Décrivez l'image à générer..." style="flex:1;background:#3c3c3c;border:1px solid #4a4a4a;color:#ddd;padding:8px 10px;border-radius:3px;font-size:0.85rem;resize:vertical;font-family:inherit;"></textarea>
+      </div>
+      <div class="input-group" style="align-items:flex-start;">
+        <label>Anti-prompt</label>
+        <textarea id="generateNegative" rows="2" placeholder="Ce qu'il faut éviter..." style="flex:1;background:#3c3c3c;border:1px solid #4a4a4a;color:#ddd;padding:8px 10px;border-radius:3px;font-size:0.85rem;resize:vertical;font-family:inherit;">deformed, disfigured, ugly, bad anatomy, bad proportions, extra limbs, extra fingers, mutated hands, poorly drawn hands, poorly drawn face, mutation, blurry, watermark, text, logo, signature</textarea>
+      </div>
+      <div class="input-group">
+        <label>Largeur</label>
+        <input type="number" id="generateWidth" min="256" max="2048" value="1024">
+      </div>
+      <div class="input-group">
+        <label>Hauteur</label>
+        <input type="number" id="generateHeight" min="256" max="2048" value="1024">
+      </div>
+      <div class="input-group">
+        <label>Modèle</label>
+        <select id="generateModel">
+          <option value="flux">FLUX (par défaut)</option>
+          <option value="turbo">Turbo (rapide)</option>
+          <option value="stable-diffusion">Stable Diffusion</option>
+        </select>
+      </div>
+      <div class="input-group">
+        <label>Seed</label>
+        <input type="number" id="generateSeed" placeholder="Aléatoire" min="0">
+      </div>
+      <div class="input-group">
+        <label></label>
+        <label style="width:auto;cursor:pointer;display:flex;align-items:center;gap:6px;">
+          <input type="checkbox" id="generateNologo" checked>
+          Sans watermark
+        </label>
+      </div>
+      <div class="modal-actions">
+        <button class="btn" id="cancelGenerate">Annuler</button>
+        <button class="btn btn-primary" id="confirmGenerate">Générer</button>
+      </div>
+      <div id="generateStatus" style="margin-top:12px;font-size:0.8rem;min-height:1.2em;"></div>
+    </div>
+  </div>
+
+  <input type="file" id="fileInput" accept="image/*" style="display:none;">
+
+  <script>
+(function() {
+  // ============ STATE ============
+  const canvas = document.getElementById('canvas');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const wrapper = document.getElementById('canvasWrapper');
+  const selectionBox = document.getElementById('selectionBox');
+  const handles = {
+    tl: document.getElementById('handleTL'),
+    tr: document.getElementById('handleTR'),
+    bl: document.getElementById('handleBL'),
+    br: document.getElementById('handleBR')
+  };
+  const textOverlay = document.getElementById('textInputOverlay');
+  const textInput = document.getElementById('textInputField');
+
+  let baseImage = null;
+  let history = [];
+  let historyIndex = -1;
+  let currentTool = 'select';
+  let sidebarMode = 'closed';
+  let selection = null;
+  let dragState = null;
+  let textEditing = false;
+  let textPosition = { x: 0, y: 0 };
+  let scale = 1;
+  let offsetX = 0, offsetY = 0;
+  let originalRatio = 1;
+  let zoomCenterX = 0, zoomCenterY = 0;
+
+  // GIF animation state
+  let gifFrames = null;
+  let gifCurrentFrame = 0;
+  let gifAnimTimer = null;
+  let isGif = false;
+
+  // ============ GIF ANIMATION ============
+  function stopGifAnimation() {
+    if (gifAnimTimer) { clearTimeout(gifAnimTimer); gifAnimTimer = null; }
+    gifFrames = null;
+    gifCurrentFrame = 0;
+    isGif = false;
+  }
+
+  function drawGifFrame(index) {
+    if (!gifFrames || index >= gifFrames.length) return;
+    var frame = gifFrames[index];
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.putImageData(frame.imageData, 0, 0);
+  }
+
+  function playGifAnimation() {
+    if (!gifFrames || gifFrames.length === 0) return;
+    drawGifFrame(gifCurrentFrame);
+    var delay = gifFrames[gifCurrentFrame].delay || 100;
+    gifCurrentFrame = (gifCurrentFrame + 1) % gifFrames.length;
+    gifAnimTimer = setTimeout(playGifAnimation, delay);
+  }
+
+  function loadGifAnimation(arrayBuffer) {
+    try {
+      var gif = new GIF(arrayBuffer);
+      var frames = gif.decompressFrames(true);
+      if (!frames || frames.length === 0) return false;
+
+      var w = frames[0].dims.width;
+      var h = frames[0].dims.height;
+      canvas.width = w;
+      canvas.height = h;
+
+      // Build full frames with proper disposal
+      gifFrames = [];
+      var tempCanvas = document.createElement('canvas');
+      tempCanvas.width = w;
+      tempCanvas.height = h;
+      var tempCtx = tempCanvas.getContext('2d');
+
+      for (var i = 0; i < frames.length; i++) {
+        var f = frames[i];
+        // Draw patch onto temp canvas
+        var patchData = f.patch;
+        if (patchData) {
+          var imgData = tempCtx.createImageData(f.dims.width, f.dims.height);
+          imgData.data.set(patchData);
+          tempCtx.putImageData(imgData, f.dims.left, f.dims.top);
+        }
+        // Snapshot full frame
+        var fullData = tempCtx.getImageData(0, 0, w, h);
+        gifFrames.push({ imageData: fullData, delay: Math.max(f.delay, 20) });
+      }
+
+      isGif = true;
+      gifCurrentFrame = 0;
+      playGifAnimation();
+      originalRatio = w / h;
+      scale = 1;
+      updateCanvasTransform();
+      document.getElementById('statusInfo').textContent = w + ' × ' + h + ' px — GIF animé (' + frames.length + ' frames)';
+      document.getElementById('btnSave').disabled = false;
+      return true;
+    } catch (e) {
+      console.error('[ZeroEdit] GIF decode error:', e);
+      return false;
+    }
+  }
+
+  // ============ AI PROVIDER CONFIG ============
+  const PROVIDER_INFO = {
+    pollinations: {
+      name: 'Pollinations.ai',
+      badge: 'free',
+      badgeText: 'Gratuit',
+      description: '✓ Gratuit — Aucune clé requise\nGénération d\'images via URL. Limité à ~1 req/15s. Watermark possible.',
+      needsKey: false,
+      keyPlaceholder: '',
+      keyHelp: 'Aucune clé requise. Optionnel : clé API pour débloquer les limites.',
+      models: [
+        { value: 'flux', label: 'FLUX (par défaut)' },
+        { value: 'turbo', label: 'Turbo (rapide)' },
+        { value: 'stable-diffusion', label: 'Stable Diffusion' }
+      ],
+      maxSize: 2048,
+      supportsNologo: true,
+      supportsSeed: true
+    }
+  };
+
+  let aiConfig = {
+    provider: 'pollinations',
+    apiKey: '',
+    mcpUrl: 'http://localhost:3000/mcp'
+  };
+
+  function updateProviderUI() {
+    const provider = document.getElementById('aiProvider').value;
+
+    const info = PROVIDER_INFO[provider] || PROVIDER_INFO.pollinations;
+    const infoEl = document.getElementById('providerInfo');
+    const keyGroup = document.getElementById('apiKeyGroup');
+    const keyInput = document.getElementById('apiKey');
+    const keyHelp = document.getElementById('apiKeyHelp');
+    const keyStatus = document.getElementById('apiKeyStatus');
+
+    infoEl.innerHTML = '<strong style="color:#89d185;">✓ Gratuit</strong><br>Pollinations.ai : Génération d\'images via URL. Limité à ~1 req/15s.';
+
+    keyGroup.style.display = 'none';
+
+    // Update generate modal model options
+    const modelSelect = document.getElementById('generateModel');
+    modelSelect.innerHTML = '';
+    info.models.forEach(function(m) {
+      const opt = document.createElement('option');
+      opt.value = m.value;
+      opt.textContent = m.label;
+      modelSelect.appendChild(opt);
+    });
+    
+    // Set default model for Pollinations
+    document.getElementById('generateModel').value = 'flux';
+
+    // Show/hide nologo and seed based on provider
+    const nologoGroup = document.getElementById('generateNologo').closest('.input-group');
+    const seedGroup = document.getElementById('generateSeed').closest('.input-group');
+    if (nologoGroup) nologoGroup.style.display = info.supportsNologo ? 'flex' : 'none';
+    if (seedGroup) seedGroup.style.display = info.supportsSeed ? 'flex' : 'none';
+
+    // Update max sizes
+    document.getElementById('generateWidth').max = info.maxSize;
+    document.getElementById('generateHeight').max = info.maxSize;
+  }
+
+  document.getElementById('aiProvider').addEventListener('change', updateProviderUI);
+
+  document.getElementById('saveProviderConfig').addEventListener('click', function() {
+    const provider = document.getElementById('aiProvider').value;
+    const key = document.getElementById('apiKey').value.trim();
+
+    aiConfig.provider = provider;
+    aiConfig.apiKey = key;
+    localStorage.setItem('zeroedit_ai_provider', provider);
+    localStorage.setItem('zeroedit_ai_apikey', key);
+
+    const status = document.getElementById('apiKeyStatus');
+    status.textContent = '✓ Configuration enregistrée : Pollinations.ai';
+    status.className = 'api-key-status ok';
+  });
+
+  // Tabs
+  document.querySelectorAll('.tab').forEach(function(tab) {
+    tab.addEventListener('click', function() {
+      document.querySelectorAll('.tab').forEach(function(t) { t.classList.remove('active'); });
+      document.querySelectorAll('.tab-content').forEach(function(c) { c.classList.remove('active'); });
+      tab.classList.add('active');
+      document.getElementById('tab-' + tab.dataset.tab).classList.add('active');
+    });
+  });
+
+  // ============ SIDEBAR LOGIC ============
+  function openSidebar(mode) {
+    sidebarMode = mode;
+    const sidebar = document.getElementById('sidebar');
+    sidebar.classList.add('open');
+    updatePanels();
+  }
+
+  function closeSidebar() {
+    sidebarMode = 'closed';
+    document.getElementById('sidebar').classList.remove('open');
+  }
+
+  function toggleSidebar(mode) {
+    if (sidebarMode === mode && document.getElementById('sidebar').classList.contains('open')) {
+      closeSidebar();
+    } else {
+      openSidebar(mode);
+    }
+  }
+
+  // ============ HISTORY ============
+  let saveTimeout = null;
+
+  function saveState() {
+    if (saveTimeout) clearTimeout(saveTimeout);
+    saveTimeout = setTimeout(function() {
+      if (historyIndex < history.length - 1) history = history.slice(0, historyIndex + 1);
+      history.push(canvas.toDataURL());
+      historyIndex = history.length - 1;
+      updateUndoRedo();
+      saveTimeout = null;
+    }, 200);
+  }
+
+  function undo() {
+    stopGifAnimation();
+    if (historyIndex > 0) {
+      historyIndex--;
+      loadState(history[historyIndex]);
+      updateUndoRedo();
+    }
+  }
+
+  function redo() {
+    stopGifAnimation();
+    if (historyIndex < history.length - 1) {
+      historyIndex++;
+      loadState(history[historyIndex]);
+      updateUndoRedo();
+    }
+  }
+
+  function loadState(dataUrl) {
+    const img = new Image();
+    img.onload = function() {
+      canvas.width = img.width;
+      canvas.height = img.height;
+      ctx.drawImage(img, 0, 0);
+      updateCanvasTransform();
+      updateStatus();
+    };
+    img.src = dataUrl;
+  }
+
+  function updateUndoRedo() {
+    document.getElementById('btnUndo').disabled = historyIndex <= 0;
+    document.getElementById('btnRedo').disabled = historyIndex >= history.length - 1;
+    document.getElementById('btnSave').disabled = !baseImage;
+  }
+
+  // ============ CANVAS TRANSFORM ============
+  function updateCanvasTransform() {
+    const container = document.getElementById('canvasContainer');
+    const cw = container.clientWidth - 40;
+    const ch = container.clientHeight - 40;
+    const iw = canvas.width || 1;
+    const ih = canvas.height || 1;
+    
+    // Maintain current scale if it was manually zoomed
+    if (scale === 1) {
+      scale = Math.min(cw / iw, ch / ih, 1);
+    }
+    
+    offsetX = (container.clientWidth - iw * scale) / 2;
+    offsetY = (container.clientHeight - ih * scale) / 2;
+    
+    wrapper.style.transform = 'translate(' + offsetX + 'px, ' + offsetY + 'px) scale(' + scale + ')';
+    wrapper.style.transformOrigin = '0 0';
+    updateSelectionDisplay();
+    document.getElementById('statusZoom').textContent = 'Zoom: ' + Math.round(scale * 100) + '%';
+  }
+
+  function screenToCanvas(clientX, clientY) {
+    const rect = wrapper.getBoundingClientRect();
+    return {
+      x: (clientX - rect.left) / scale,
+      y: (clientY - rect.top) / scale
+    };
+  }
+
+  // ============ IMAGE LOADING ============
+  function loadImage(file) {
+    stopGifAnimation();
+    var isGifFile = file.type === 'image/gif' || /\.gif$/i.test(file.name);
+
+    if (isGifFile) {
+      var reader = new FileReader();
+      reader.onload = function(e) {
+        var loaded = loadGifAnimation(e.target.result);
+        if (!loaded) {
+          // Fallback: load as static image
+          loadImageStatic(file);
+        } else {
+          clearSelection();
+          updateUndoRedo();
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    } else {
+      loadImageStatic(file);
+    }
+  }
+
+  function loadImageStatic(file) {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = function() {
+      URL.revokeObjectURL(url);
+      canvas.width = img.width;
+      canvas.height = img.height;
+      ctx.drawImage(img, 0, 0);
+      baseImage = img;
+      originalRatio = img.width / img.height;
+      history = [canvas.toDataURL()];
+      historyIndex = 0;
+      scale = 1;
+      updateCanvasTransform();
+      updateStatus();
+      updateUndoRedo();
+      clearSelection();
+    };
+    img.src = url;
+  }
+
+  function loadImageFromDataUrl(url) {
+    return new Promise(function(resolve, reject) {
+      var timeout = setTimeout(function() {
+        reject(new Error('Délai dépassé (60s). Pollinations.ai est peut-être surchargé.'));
+      }, 60000);
+
+      fetch(url).then(function(response) {
+        if (!response.ok) throw new Error('HTTP ' + response.status + ' — ' + response.statusText);
+        return response.blob();
+      }).then(function(blob) {
+        var img = new Image();
+        img.onload = function() {
+          clearTimeout(timeout);
+          URL.revokeObjectURL(img.src);
+          canvas.width = img.width;
+          canvas.height = img.height;
+          ctx.drawImage(img, 0, 0);
+          baseImage = img;
+          originalRatio = img.width / img.height;
+          history = [canvas.toDataURL()];
+          historyIndex = 0;
+          scale = 1;
+          updateCanvasTransform();
+          updateStatus();
+          updateUndoRedo();
+          clearSelection();
+          resolve();
+        };
+        img.onerror = function() {
+          clearTimeout(timeout);
+          reject(new Error('Impossible de décoder l\'image reçue.'));
+        };
+        img.src = URL.createObjectURL(blob);
+      }).catch(function(err) {
+        clearTimeout(timeout);
+        reject(err);
+      });
+    });
+  }
+
+  // ============ TOOLS ============
+  function setTool(tool) {
+    currentTool = tool;
+    document.querySelectorAll('[data-tool]').forEach(function(b) { 
+      b.classList.toggle('active', b.dataset.tool === tool); 
+    });
+    clearSelection();
+    hideTextOverlay();
+
+    // Open sidebar with correct panel
+    if (tool === 'resize') toggleSidebar('resize');
+    else if (tool === 'crop') toggleSidebar('crop');
+    else if (tool === 'text') toggleSidebar('text');
+    else if (tool !== 'select') closeSidebar();
+  }
+
+  function updatePanels() {
+    document.getElementById('panelOptions').style.display = (sidebarMode === 'options') ? 'block' : 'none';
+    document.getElementById('panelResize').style.display = (sidebarMode === 'resize') ? 'block' : 'none';
+    document.getElementById('panelCrop').style.display = (sidebarMode === 'crop') ? 'block' : 'none';
+    document.getElementById('panelText').style.display = (sidebarMode === 'text') ? 'block' : 'none';
+
+    if (sidebarMode === 'resize') {
+      document.getElementById('resizeWidth').value = canvas.width;
+      document.getElementById('resizeHeight').value = canvas.height;
+    }
+    if (sidebarMode === 'crop' && selection) {
+      document.getElementById('cropX').value = Math.round(selection.x);
+      document.getElementById('cropY').value = Math.round(selection.y);
+      document.getElementById('cropW').value = Math.round(selection.w);
+      document.getElementById('cropH').value = Math.round(selection.h);
+    }
+  }
+
+  // ============ SELECTION ============
+  function startSelection(x, y) {
+    selection = { x: x, y: y, w: 0, h: 0 };
+    updateSelectionDisplay();
+  }
+
+  function updateSelection(x, y) {
+    if (!selection) return;
+    selection.w = x - selection.x;
+    selection.h = y - selection.y;
+    if (selection.w < 0) { selection.x += selection.w; selection.w = -selection.w; }
+    if (selection.h < 0) { selection.y += selection.h; selection.h = -selection.h; }
+    updateSelectionDisplay();
+  }
+
+  function endSelection() {
+    if (selection && (selection.w < 5 || selection.h < 5)) clearSelection();
+    else if (selection) updateSelectionDisplay();
+  }
+
+  function clearSelection() {
+    selection = null;
+    selectionBox.style.display = 'none';
+    Object.values(handles).forEach(function(h) { h.style.display = 'none'; });
+    if (sidebarMode === 'crop') updatePanels();
+  }
+
+  function updateSelectionDisplay() {
+    if (!selection) return;
+    var s = selection;
+    selectionBox.style.left = s.x + 'px';
+    selectionBox.style.top = s.y + 'px';
+    selectionBox.style.width = s.w + 'px';
+    selectionBox.style.height = s.h + 'px';
+    selectionBox.style.display = 'block';
+    
+    var hs = 10 / scale;
+    handles.tl.style.left = (s.x - hs/2) + 'px';
+    handles.tl.style.top = (s.y - hs/2) + 'px';
+    handles.tr.style.left = (s.x + s.w - hs/2) + 'px';
+    handles.tr.style.top = (s.y - hs/2) + 'px';
+    handles.bl.style.left = (s.x - hs/2) + 'px';
+    handles.bl.style.top = (s.y + s.h - hs/2) + 'px';
+    handles.br.style.left = (s.x + s.w - hs/2) + 'px';
+    handles.br.style.top = (s.y + s.h - hs/2) + 'px';
+    Object.values(handles).forEach(function(h) { h.style.display = 'block'; });
+  }
+
+  // ============ RESIZE ============
+  function applyResize() {
+    stopGifAnimation();
+    var w = parseInt(document.getElementById('resizeWidth').value) || canvas.width;
+    var h = parseInt(document.getElementById('resizeHeight').value) || canvas.height;
+    
+    if (w < 1 || h < 1) {
+      alert('Les dimensions doivent être supérieures à 0');
+      return;
+    }
+    
+    if (w === canvas.width && h === canvas.height) return;
+    
+    var temp = document.createElement('canvas');
+    temp.width = w; temp.height = h;
+    var tctx = temp.getContext('2d');
+    tctx.imageSmoothingQuality = 'high';
+    tctx.drawImage(canvas, 0, 0, w, h);
+    
+    canvas.width = w; canvas.height = h;
+    ctx.drawImage(temp, 0, 0);
+    originalRatio = w / h;
+    
+    saveState();
+    updateCanvasTransform();
+    updateStatus();
+    updatePanels();
+  }
+
+  // ============ CROP ============
+  function applyCrop() {
+    stopGifAnimation();
+    if (!selection) {
+      alert('Veuillez faire une sélection d\'abord');
+      return;
+    }
+    
+    var s = selection;
+    var temp = document.createElement('canvas');
+    temp.width = s.w; temp.height = s.h;
+    var tctx = temp.getContext('2d');
+    tctx.drawImage(canvas, s.x, s.y, s.w, s.h, 0, 0, s.w, s.h);
+    
+    canvas.width = s.w; canvas.height = s.h;
+    ctx.drawImage(temp, 0, 0);
+    originalRatio = s.w / s.h;
+    
+    saveState();
+    clearSelection();
+    updateCanvasTransform();
+    updateStatus();
+    updatePanels();
+  }
+
+  // ============ TEXT ============
+  var colorPresets = ['#ffffff','#000000','#ff0000','#00ff00','#0000ff','#ffff00','#ff00ff','#00ffff','#ff8800','#8800ff'];
+  var presetContainer = document.getElementById('textColorPresets');
+  colorPresets.forEach(function(c) {
+    var div = document.createElement('div');
+    div.className = 'color-preset' + (c === '#ffffff' ? ' active' : '');
+    div.style.background = c;
+    div.dataset.color = c;
+    div.onclick = function() {
+      document.getElementById('textColor').value = c;
+      document.querySelectorAll('.color-preset').forEach(function(p) { p.classList.remove('active'); });
+      div.classList.add('active');
+    };
+    presetContainer.appendChild(div);
+  });
+
+  function showTextOverlay(x, y) {
+    textPosition = { x: x, y: y };
+    textOverlay.style.left = (offsetX + x * scale) + 'px';
+    textOverlay.style.top = (offsetY + y * scale) + 'px';
+    textOverlay.style.display = 'block';
+    textInput.value = document.getElementById('textContent').value || 'Texte';
+    textInput.focus();
+    textInput.select();
+    textEditing = true;
+  }
+
+  function hideTextOverlay() {
+    textOverlay.style.display = 'none';
+    textEditing = false;
+  }
+
+  function applyText() {
+    stopGifAnimation();
+    var content = textInput.value.trim() || document.getElementById('textContent').value || 'Texte';
+    var font = document.getElementById('textFont').value;
+    var size = parseInt(document.getElementById('textSize').value) || 24;
+    var color = document.getElementById('textColor').value;
+    var align = document.getElementById('textAlign').value;
+    var style = document.getElementById('textStyle').value;
+
+    ctx.save();
+    ctx.font = style + ' ' + size + 'px ' + font;
+    ctx.fillStyle = color;
+    ctx.textAlign = align;
+    ctx.textBaseline = 'top';
+
+    var tx = textPosition.x;
+    if (align === 'center') tx = textPosition.x - ctx.measureText(content).width / 2;
+    else if (align === 'right') tx = textPosition.x - ctx.measureText(content).width;
+
+    ctx.fillText(content, tx, textPosition.y);
+    ctx.restore();
+
+    saveState();
+    hideTextOverlay();
+    updateStatus();
+  }
+
+  // ============ AI IMAGE GENERATION ============
+  function openGenerateModal() {
+    document.getElementById('generateModal').classList.add('open');
+    document.getElementById('generateStatus').textContent = '';
+    document.getElementById('generatePrompt').focus();
+    updateProviderUI();
+  }
+
+  function closeGenerateModal() {
+    document.getElementById('generateModal').classList.remove('open');
+  }
+
+  function setGenerateStatus(msg, isError) {
+    var el = document.getElementById('generateStatus');
+    el.textContent = msg;
+    el.style.color = isError ? '#f48771' : '#89d185';
+  }
+
+  async function generateImage() {
+    var prompt = document.getElementById('generatePrompt').value.trim();
+    if (!prompt) { setGenerateStatus('Veuillez entrer un prompt.', true); return; }
+
+    var width = parseInt(document.getElementById('generateWidth').value) || 1024;
+    var height = parseInt(document.getElementById('generateHeight').value) || 1024;
+    var model = document.getElementById('generateModel').value;
+    var seed = document.getElementById('generateSeed').value;
+    if (!seed) {
+      seed = Math.floor(Math.random() * 2147483647).toString();
+      document.getElementById('generateSeed').value = seed;
+    }
+    var nologo = document.getElementById('generateNologo').checked;
+    var provider = aiConfig.provider;
+    var apiKey = aiConfig.apiKey;
+
+    var btn = document.getElementById('confirmGenerate');
+    btn.disabled = true;
+    btn.textContent = 'Génération…';
+    setGenerateStatus('Génération en cours…');
+
+    try {
+      if (provider === 'pollinations') {
+        var encodedPrompt = encodeURIComponent(prompt);
+        var negative = document.getElementById('generateNegative').value.trim();
+        var params = new URLSearchParams();
+        params.set('width', width);
+        params.set('height', height);
+        params.set('model', model);
+        params.set('nologo', nologo ? 'true' : 'false');
+        if (negative) params.set('negative', negative);
+        if (seed) params.set('seed', seed);
+        if (apiKey) params.set('key', apiKey);
+
+        var imageUrl = 'https://image.pollinations.ai/prompt/' + encodedPrompt + '?' + params.toString();
+        await loadImageFromDataUrl(imageUrl);
+        setGenerateStatus('Image générée ✓ — seed: ' + seed);
+        setTimeout(closeGenerateModal, 1500);
+      }
+    } catch (err) {
+      setGenerateStatus('Erreur : ' + err.message, true);
+      console.error('[ZeroEdit] Génération échouée :', err);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Générer';
+    }
+  }
+
+  // ============ EXPORT ============
+  function openExportModal() {
+    document.getElementById('exportModal').classList.add('open');
+  }
+
+  function closeExportModal() {
+    document.getElementById('exportModal').classList.remove('open');
+  }
+
+  function doExport() {
+    var format = document.getElementById('exportFormat').value;
+    var quality = parseFloat(document.getElementById('exportQuality').value);
+    var name = document.getElementById('exportName').value || 'zeroedit-export';
+    var mime = format === 'jpeg' ? 'image/jpeg' : format === 'webp' ? 'image/webp' : 'image/png';
+    var dataUrl = canvas.toDataURL(mime, quality);
+    var a = document.createElement('a');
+    a.href = dataUrl;
+    a.download = name + '.' + format;
+    a.click();
+    closeExportModal();
+  }
+
+  // ============ EVENTS ============
+  // File open
+  document.getElementById('btnOpen').onclick = function() { document.getElementById('fileInput').click(); };
+  document.getElementById('fileInput').onchange = function(e) { 
+    if (e.target.files[0]) { 
+      loadImage(e.target.files[0]); 
+      e.target.value = ''; // Reset to allow re-selecting same file
+    } 
+  };
+
+  // Tool buttons
+  document.querySelectorAll('[data-tool]').forEach(function(btn) {
+    btn.onclick = function() { setTool(btn.dataset.tool); };
+  });
+
+  // Resize panel
+  document.getElementById('applyResize').onclick = applyResize;
+  document.getElementById('resizeLockRatio').onchange = function() {
+    if (this.checked) {
+      var w = parseInt(document.getElementById('resizeWidth').value) || canvas.width;
+      document.getElementById('resizeHeight').value = Math.round(w / originalRatio);
+    }
+  };
+  document.getElementById('resizeWidth').oninput = function() {
+    if (document.getElementById('resizeLockRatio').checked) {
+      document.getElementById('resizeHeight').value = Math.round(this.value / originalRatio);
+    }
+  };
+  document.getElementById('resizeHeight').oninput = function() {
+    if (document.getElementById('resizeLockRatio').checked) {
+      document.getElementById('resizeWidth').value = Math.round(this.value * originalRatio);
+    }
+  };
+
+  // Crop panel
+  document.getElementById('applyCrop').onclick = applyCrop;
+  ['cropX','cropY','cropW','cropH'].forEach(function(id) {
+    document.getElementById(id).onchange = function() {
+      if (!selection) return;
+      var val = parseInt(this.value) || 0;
+      if (id === 'cropX') selection.x = Math.max(0, Math.min(val, canvas.width - 1));
+      if (id === 'cropY') selection.y = Math.max(0, Math.min(val, canvas.height - 1));
+      if (id === 'cropW') selection.w = Math.max(1, Math.min(val, canvas.width - selection.x));
+      if (id === 'cropH') selection.h = Math.max(1, Math.min(val, canvas.height - selection.y));
+      updateSelectionDisplay();
+    };
+  });
+
+  // Text panel
+  document.getElementById('applyText').onclick = function() {
+    if (textEditing) applyText();
+    else {
+      var x = canvas.width / 2;
+      var y = canvas.height / 2;
+      showTextOverlay(x, y);
+    }
+  };
+  document.getElementById('textColor').onchange = function() {
+    document.querySelectorAll('.color-preset').forEach(function(p) { 
+      p.classList.toggle('active', p.dataset.color === this.value); 
+    }.bind(this));
+  };
+
+  // Export
+  document.getElementById('btnSave').onclick = openExportModal;
+  document.getElementById('cancelExport').onclick = closeExportModal;
+  document.getElementById('confirmExport').onclick = doExport;
+  document.getElementById('exportFormat').onchange = function() {
+    document.getElementById('exportQualityGroup').style.display = this.value === 'png' ? 'none' : 'flex';
+  };
+  document.getElementById('exportQuality').oninput = function() {
+    document.getElementById('exportQualityValue').textContent = Math.round(this.value * 100) + '%';
+  };
+
+  // Undo/Redo
+  document.getElementById('btnUndo').onclick = undo;
+  document.getElementById('btnRedo').onclick = redo;
+  document.getElementById('btnReset').onclick = function() {
+    stopGifAnimation();
+    canvas.width = 800;
+    canvas.height = 600;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    baseImage = null;
+    history = [];
+    historyIndex = -1;
+    scale = 1;
+    clearSelection();
+    hideTextOverlay();
+    updateCanvasTransform();
+    updateUndoRedo();
+    document.getElementById('statusInfo').textContent = 'Aucune image chargée';
+    document.getElementById('btnSave').disabled = true;
+  };
+
+  // Sidebar toggle / options
+  document.getElementById('btnSidebar').onclick = function() {
+    toggleSidebar('options');
+    if (sidebarMode === 'options') {
+      document.getElementById('aiProvider').value = aiConfig.provider;
+      document.getElementById('apiKey').value = aiConfig.apiKey;
+      document.getElementById('mcpUrl').value = aiConfig.mcpUrl;
+      updateProviderUI();
+    }
+  };
+
+  document.getElementById('saveMcpUrl').onclick = function() {
+    var url = document.getElementById('mcpUrl').value.trim();
+    if (!url) {
+      document.getElementById('mcpStatus').textContent = 'Adresse vide.';
+      document.getElementById('mcpStatus').style.color = '#f48771';
+      return;
+    }
+    aiConfig.mcpUrl = url;
+    localStorage.setItem('zeroedit_mcp_url', url);
+    var el = document.getElementById('mcpStatus');
+    el.textContent = '✓ Enregistré : ' + url;
+    el.style.color = '#89d185';
+  };
+
+  // AI generation
+  document.getElementById('btnGenerate').onclick = openGenerateModal;
+  document.getElementById('cancelGenerate').onclick = closeGenerateModal;
+  document.getElementById('confirmGenerate').onclick = generateImage;
+
+  // Close modals on backdrop click
+  document.getElementById('generateModal').addEventListener('click', function(e) {
+    if (e.target === document.getElementById('generateModal')) closeGenerateModal();
+  });
+  document.getElementById('exportModal').addEventListener('click', function(e) {
+    if (e.target === document.getElementById('exportModal')) closeExportModal();
+  });
+
+  // Canvas mouse events
+  wrapper.addEventListener('mousedown', function(e) {
+    if (textEditing && !textOverlay.contains(e.target)) { applyText(); return; }
+    var pos = screenToCanvas(e.clientX, e.clientY);
+    var handle = getHandleAt(pos.x, pos.y);
+
+    if (currentTool === 'select' || currentTool === 'crop') {
+      if (handle) {
+        dragState = { type: 'handle', handle: handle, startX: pos.x, startY: pos.y, selX: selection.x, selY: selection.y, selW: selection.w, selH: selection.h };
+      } else if (selection && isInsideSelection(pos.x, pos.y)) {
+        dragState = { type: 'move', startX: pos.x, startY: pos.y, selX: selection.x, selY: selection.y };
+      } else {
+        clearSelection();
+        startSelection(pos.x, pos.y);
+        dragState = { type: 'create' };
+      }
+    } else if (currentTool === 'text') {
+      showTextOverlay(pos.x, pos.y);
+    }
+  });
+
+  window.addEventListener('mousemove', function(e) {
+    if (!dragState) {
+      var pos = screenToCanvas(e.clientX, e.clientY);
+      updateStatusCursor(pos.x, pos.y);
+      return;
+    }
+    
+    if (!selection && dragState.type === 'create') {
+      clearSelection();
+      var pos = screenToCanvas(e.clientX, e.clientY);
+      startSelection(dragState.startX, dragState.startY);
+      updateSelection(pos.x, pos.y);
+      dragState.type = 'creating';
+      return;
+    }
+    
+    if (!selection) return;
+    
+    var pos = screenToCanvas(e.clientX, e.clientY);
+
+    if (dragState.type === 'create' || dragState.type === 'creating') {
+      updateSelection(pos.x, pos.y);
+    } else if (dragState.type === 'move') {
+      var nx = dragState.selX + pos.x - dragState.startX;
+      var ny = dragState.selY + pos.y - dragState.startY;
+      nx = Math.max(0, Math.min(nx, canvas.width - selection.w));
+      ny = Math.max(0, Math.min(ny, canvas.height - selection.h));
+      selection.x = nx; selection.y = ny;
+      updateSelectionDisplay();
+    } else if (dragState.type === 'handle') {
+      var dx = pos.x - dragState.startX;
+      var dy = pos.y - dragState.startY;
+      var selX = dragState.selX, selY = dragState.selY, selW = dragState.selW, selH = dragState.selH;
+      if (dragState.handle === 'tl') { selX += dx; selY += dy; selW -= dx; selH -= dy; }
+      else if (dragState.handle === 'tr') { selY += dy; selW += dx; selH -= dy; }
+      else if (dragState.handle === 'bl') { selX += dx; selW -= dx; selH += dy; }
+      else if (dragState.handle === 'br') { selW += dx; selH += dy; }
+      var minSize = 10;
+      if (selW >= minSize && selH >= minSize && selX >= 0 && selY >= 0 && selX + selW <= canvas.width && selY + selH <= canvas.height) {
+        selection.x = selX; selection.y = selY; selection.w = selW; selection.h = selH;
+        updateSelectionDisplay();
+      }
+    }
+    updateStatusCursor(pos.x, pos.y);
+  });
+
+  window.addEventListener('mouseup', function() {
+    if (dragState && (dragState.type === 'create' || dragState.type === 'creating')) endSelection();
+    dragState = null;
+  });
+
+  // Text input events
+  textInput.addEventListener('keydown', function(e) {
+    if (e.key === 'Enter') { e.preventDefault(); applyText(); }
+    if (e.key === 'Escape') { hideTextOverlay(); }
+  });
+  textInput.addEventListener('blur', function() { if (textEditing) applyText(); });
+
+  // Keyboard shortcuts
+  document.addEventListener('keydown', function(e) {
+    // Ignore if typing in input/textarea
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') {
+      if (e.target === textInput) {
+        // Allow text input shortcuts
+        return;
+      }
+      return;
+    }
+    
+    if (e.ctrlKey || e.metaKey) {
+      if (e.key === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
+      if (e.key === 'y') { e.preventDefault(); redo(); }
+      if (e.key === 's') { e.preventDefault(); if (baseImage) openExportModal(); }
+      if (e.key === 'o') { e.preventDefault(); document.getElementById('fileInput').click(); }
+    }
+    if (!e.ctrlKey && !e.metaKey) {
+      if (e.key === 'v') setTool('select');
+      if (e.key === 'c') setTool('crop');
+      if (e.key === 'r') setTool('resize');
+      if (e.key === 't') setTool('text');
+      if (e.key === 'g') openGenerateModal();
+      if (e.key === 'Delete' && selection) { deleteSelection(); }
+      if (e.key === 'Escape') { 
+        clearSelection(); 
+        hideTextOverlay();
+      }
+    }
+  });
+
+  // Wheel zoom - centered on mouse position
+  document.getElementById('canvasContainer').addEventListener('wheel', function(e) {
+    if (e.ctrlKey || e.metaKey) {
+      e.preventDefault();
+      var rect = wrapper.getBoundingClientRect();
+      var mouseX = e.clientX - rect.left;
+      var mouseY = e.clientY - rect.top;
+      
+      // Calculate mouse position in canvas coordinates
+      var canvasX = mouseX / scale;
+      var canvasY = mouseY / scale;
+      
+      var factor = e.deltaY > 0 ? 0.9 : 1.1;
+      var newScale = Math.min(Math.max(scale * factor, 0.1), 5);
+      
+      // Calculate new offsets to zoom toward mouse position
+      offsetX = e.clientX - (canvasX * newScale + offsetX * (newScale / scale));
+      offsetY = e.clientY - (canvasY * newScale + offsetY * (newScale / scale));
+      
+      scale = newScale;
+      
+      wrapper.style.transform = 'translate(' + offsetX + 'px, ' + offsetY + 'px) scale(' + scale + ')';
+      document.getElementById('statusZoom').textContent = 'Zoom: ' + Math.round(scale * 100) + '%';
+      updateSelectionDisplay();
+    }
+  }, { passive: false });
+
+  // Helper functions
+  function getHandleAt(x, y) {
+    if (!selection) return null;
+    var hs = 10 / scale;
+    var handlePositions = {
+      tl: { x: selection.x - hs/2, y: selection.y - hs/2 },
+      tr: { x: selection.x + selection.w - hs/2, y: selection.y - hs/2 },
+      bl: { x: selection.x - hs/2, y: selection.y + selection.h - hs/2 },
+      br: { x: selection.x + selection.w - hs/2, y: selection.y + selection.h - hs/2 }
+    };
+    for (var k in handlePositions) {
+      var v = handlePositions[k];
+      if (x >= v.x && x <= v.x + hs && y >= v.y && y <= v.y + hs) return k;
+    }
+    return null;
+  }
+
+  function isInsideSelection(x, y) {
+    if (!selection) return false;
+    return x >= selection.x && x <= selection.x + selection.w && y >= selection.y && y <= selection.y + selection.h;
+  }
+
+  function deleteSelection() {
+    stopGifAnimation();
+    if (!selection) return;
+    ctx.clearRect(selection.x, selection.y, selection.w, selection.h);
+    saveState();
+    clearSelection();
+    updateStatus();
+  }
+
+  function updateStatus() {
+    document.getElementById('statusInfo').textContent = baseImage
+      ? canvas.width + ' × ' + canvas.height + ' px'
+      : 'Aucune image chargée';
+    document.getElementById('statusZoom').textContent = 'Zoom: ' + Math.round(scale * 100) + '%';
+  }
+
+  function updateStatusCursor(x, y) {
+    document.getElementById('statusCursor').textContent = 'X: ' + Math.round(x) + ', Y: ' + Math.round(y);
+  }
+
+  // Init
+  window.addEventListener('resize', function() {
+    // Only reset scale if it was at default (1)
+    if (scale === 1) {
+      updateCanvasTransform();
+    } else {
+      // Just recenter if manually zoomed
+      updateCanvasTransform();
+    }
+  });
+  
+  setTool('select');
+
+  // Load saved config from localStorage
+  var savedProvider = localStorage.getItem('zeroedit_ai_provider');
+  var savedKey = localStorage.getItem('zeroedit_ai_apikey');
+  var savedMcp = localStorage.getItem('zeroedit_mcp_url');
+  if (savedProvider) aiConfig.provider = savedProvider;
+  if (savedKey) aiConfig.apiKey = savedKey;
+  if (savedMcp) aiConfig.mcpUrl = savedMcp;
+
+  document.getElementById('aiProvider').value = aiConfig.provider;
+  document.getElementById('apiKey').value = aiConfig.apiKey;
+  document.getElementById('mcpUrl').value = aiConfig.mcpUrl;
+  updateProviderUI();
+})();
+  </script>
+</body>
+</html>
